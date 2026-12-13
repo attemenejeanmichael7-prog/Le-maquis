@@ -10,6 +10,24 @@ const QUIZ = [
   ["Une « go », c'est…", ["Une fille", "Une voiture", "Une maison"], 0],
   ["« C'est le gbê » veut dire…", ["C'est faux", "C'est la vérité", "C'est cher"], 1],
   ["Le wôrô-wôrô est…", ["Un taxi collectif", "Un instrument", "Un marché"], 0],
+  ["Un « gaou », c'est quelqu'un de…", ["Riche", "Naïf", "Grand"], 1],
+  ["Quand on dit « Yako », on exprime…", ["La compassion", "La colère", "La joie d'avoir gagné"], 0],
+  ["Le gnamakoudji est un jus de…", ["Bissap", "Gingembre", "Ananas"], 1],
+  ["Le bangui, c'est…", ["Du vin de palme", "Une sauce", "Un pagne"], 0],
+  ["L'attiéké est fait à base de…", ["Maïs", "Riz", "Manioc"], 2],
+  ["La sauce graine est faite avec…", ["Des noix de palme", "Des arachides", "Des graines de courge"], 0],
+  ["En quelle année la Côte d'Ivoire est-elle devenue indépendante ?", ["1958", "1960", "1962"], 1],
+  ["Le premier président de la Côte d'Ivoire ?", ["Félix Houphouët-Boigny", "Henri Konan Bédié", "Robert Guéï"], 0],
+  ["Quel est le surnom de l'équipe nationale de football ?", ["Les Lions", "Les Aigles", "Les Éléphants"], 2],
+  ["Combien de CAN de football (hommes) la Côte d'Ivoire avait-elle gagnées à la fin 2024 ?", ["Une", "Deux", "Trois"], 2],
+  ["Les couleurs du drapeau ivoirien, à partir du mât ?", ["Orange, blanc, vert", "Vert, blanc, orange", "Vert, jaune, rouge"], 0],
+  ["La Basilique Notre-Dame de la Paix se trouve à…", ["Grand-Bassam", "Yamoussoukro", "Korhogo"], 1],
+  ["Quel groupe a chanté « Premier Gaou » ?", ["Magic System", "Espoir 2000", "Les Garagistes"], 0],
+  ["La Côte d'Ivoire est le premier producteur mondial de…", ["Café", "Coton", "Cacao"], 2],
+  ["La première capitale de la colonie ivoirienne ?", ["Grand-Bassam", "Man", "Daloa"], 0],
+  ["Le Zaouli est une danse masquée du peuple…", ["Gouro", "Ébrié", "Lobi"], 0],
+  ["La ville aux « 18 montagnes » est associée à…", ["Bondoukou", "Man", "Gagnoa"], 1],
+  ["Le deuxième grand port du pays est à…", ["San-Pédro", "Sassandra", "Aboisso"], 0],
 ];
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
@@ -31,16 +49,46 @@ function finish(s) {
   s.winner = s.score[0] === s.score[1] ? -1 : s.score[0] > s.score[1] ? 0 : 1;
 }
 
+// Ludo à 2 : un pion vaut -1 à la base, 0 à 50 sur le circuit, 51 à 55 dans le couloir, 56 arrivé.
+const SAFE = [0, 8, 13, 21, 26, 34, 39, 47];
+const cell = (p, pos) => (pos + p * 26) % 52;
+const ludoMoves = (s, p, die) => [0, 1, 2, 3].filter(i => { const x = s.tokens[p][i]; return x < 0 ? die === 6 : x + die <= 56; });
+const dice = () => 1 + Math.floor(Math.random() * 6);
+function ludo(s, p, m, roll) {
+  if (s.turn !== p) return false;
+  if (m === 'roll') {
+    if (s.die !== null) return false;
+    const die = roll();
+    s.rolled = { p, die };
+    const moves = ludoMoves(s, p, die);
+    if (moves.length) { s.die = die; s.moves = moves; }
+    else if (die !== 6) s.turn = 1 - p;
+    return true;
+  }
+  if (s.die === null || !s.moves.includes(m)) return false;
+  const pos = s.tokens[p][m] < 0 ? 0 : s.tokens[p][m] + s.die;
+  s.tokens[p][m] = pos;
+  if (pos <= 50 && !SAFE.includes(cell(p, pos))) {
+    s.tokens[1 - p].forEach((x, i) => { if (x >= 0 && x <= 50 && cell(1 - p, x) === cell(p, pos)) s.tokens[1 - p][i] = -1; });
+  }
+  if (s.tokens[p].every(x => x === 56)) { s.over = true; s.winner = p; }
+  else if (s.die !== 6) s.turn = 1 - p;
+  s.die = null; s.moves = [];
+  return true;
+}
+
 function create(type, first) {
+  if (type === 'ludo') return { type, tokens: [[-1,-1,-1,-1], [-1,-1,-1,-1]], turn: first, die: null, moves: [], rolled: null, over: false, winner: null };
   if (type === 'morpion') return { type, board: Array(9).fill(null), turn: first, over: false, winner: null };
   if (type === 'pfc') return { type, picks: [null, null], last: null, score: [0, 0], over: false, winner: null };
   if (type === 'awale') { const s = { type, board: Array(12).fill(4), score: [0, 0], turn: first, plies: 0, over: false, winner: null }; s.moves = awaleMoves(s.board, first); return s; }
-  if (type === 'quiz') return { type, qs: shuffle(QUIZ).slice(0, 5), i: 0, picks: [null, null], last: null, score: [0, 0], over: false, winner: null };
+  if (type === 'quiz') return { type, qs: shuffle(QUIZ).slice(0, 7), i: 0, picks: [null, null], last: null, score: [0, 0], over: false, winner: null };
   return null;
 }
 
-function play(s, p, m) {
+function play(s, p, m, roll = dice) {
   if (s.over) return false;
+  if (s.type === 'ludo') return ludo(s, p, m, roll);
   if (s.type === 'morpion') {
     if (s.turn !== p || !Number.isInteger(m) || m < 0 || m > 8 || s.board[m] !== null) return false;
     s.board[m] = p;
