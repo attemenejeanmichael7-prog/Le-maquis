@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>Le Maquis</title>
+<meta name="theme-color" content="#14281d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="gate">
+  <img src="icon-192.png" alt="" width="96" height="96">
+  <h1>Le Maquis</h1>
+  <p>On cause, on joue, on gbaira. Personne ne connaît ton nom.</p>
+  <ul>
+    <li>Réservé aux 18 ans et plus.</li>
+    <li>Pas d'insultes, de menaces ni de contenu sexuel.</li>
+    <li>Gbairai sans noms, photos ni détails qui visent une vraie personne.</li>
+    <li>Ne donne jamais ton numéro, ton adresse ni ton argent.</li>
+  </ul>
+  <button id="enter" class="primary">J'ai 18 ans et j'accepte</button>
+</div>
+
+<header><b>Le Maquis</b><span><i></i><span id="online">1</span> au maquis</span></header>
+<div id="notice" role="status"></div>
+
+<main>
+  <section id="chat" class="tab active">
+    <div id="lobby">
+      <small>Ton nom du jour</small>
+      <h2 id="me">…</h2>
+      <button id="rename">Changer de nom</button>
+      <button id="find" class="primary">Trouver quelqu'un</button>
+      <p id="status"></p>
+    </div>
+    <div id="room" hidden>
+      <div class="bar"><b id="peer"></b>
+        <button id="next" class="primary">Suivant</button>
+        <button id="more" aria-label="Plus">⋯</button>
+      </div>
+      <div id="menu" hidden><button id="quit">Quitter</button><button id="block">Bloquer</button><button id="report">Signaler</button></div>
+      <div id="gamebar">
+        <button data-g="morpion">Morpion</button><button data-g="pfc">Pierre-Feuille-Ciseaux</button>
+        <button data-g="awale">Awalé</button><button data-g="quiz">Quiz Nouchi</button>
+      </div>
+      <div id="game" hidden></div>
+      <div id="log" aria-live="polite"></div>
+      <form id="send"><input id="text" maxlength="500" placeholder="Envoie ton message…" autocomplete="off"><button class="primary">Envoyer</button></form>
+    </div>
+  </section>
+  <section id="gbairai" class="tab">
+    <form id="postform"><textarea id="posttext" maxlength="280" rows="3" placeholder="C'est quoi le gbairai ? (sans citer de vraies personnes)"></textarea><button class="primary">Lâcher le gbairai</button></form>
+    <div id="feed"></div>
+  </section>
+</main>
+
+<nav><button class="active" data-tab="chat">Causer et jouer</button><button data-tab="gbairai">Gbairai</button></nav>
+<script src="/socket.io/socket.io.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
