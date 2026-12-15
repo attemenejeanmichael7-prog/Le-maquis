@@ -93,18 +93,32 @@ const ACTIONS = [
   "Invente un proverbe et explique-le comme un vieux sage.", "Vends un parapluie cassé à ton adversaire.",
   "Donne un titre de film à ta semaine.", "Imite par écrit une tantie qui marchande au marché.",
 ];
+// Tour : le joueur « turn » choisit Vérité ou Action, l'AUTRE écrit la question (ou tire au hasard), puis turn répond.
+const cleanText = t => String(t).trim().slice(0, 200)
+  .replace(/(?:\+?\d[\s.\-]*){8,}/g, '[numéro masqué] ')
+  .replace(/(https?:\/\/|www\.)\S+/gi, '[lien masqué]');
 function verite(s, p, m) {
-  if (s.turn !== p) return false;
-  if (s.prompt === null) {
-    if (m !== 'v' && m !== 'a') return false;
-    const list = m === 'v' ? VERITES : ACTIONS;
-    let left = list.filter(x => !s.used.includes(x));
-    if (!left.length) left = list;
-    s.kind = m; s.prompt = left[Math.floor(Math.random() * left.length)]; s.used.push(s.prompt);
-    return true;
+  if (s.prompt === null && s.kind === null) {            // 1. choix du type
+    if (s.turn !== p || (m !== 'v' && m !== 'a')) return false;
+    s.kind = m; return true;
   }
+  if (s.prompt === null) {                                // 2. l'autre pose la question
+    if (s.turn === p) return false;
+    let text;
+    if (m === 'random') {
+      const list = s.kind === 'v' ? VERITES : ACTIONS;
+      let left = list.filter(x => !s.used.includes(x));
+      if (!left.length) left = list;
+      text = left[Math.floor(Math.random() * left.length)]; s.used.push(text);
+    } else if (typeof m?.text === 'string') {
+      text = cleanText(m.text);
+      if (text.length < 3) return 'Écris une vraie question ou un vrai défi.';
+    } else return false;
+    s.prompt = text; return true;
+  }
+  if (s.turn !== p) return false;                         // 3. on répond puis on change de tour
   if (m !== 'ok' && m !== 'skip') return false;
-  s.prompt = null; s.turn = 1 - p;
+  s.prompt = null; s.kind = null; s.turn = 1 - p;
   return true;
 }
 
