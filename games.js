@@ -77,7 +77,154 @@ function ludo(s, p, m, roll) {
   return true;
 }
 
+// Action ou Vérité : rien de sexuel, rien qui fasse donner son nom, sa photo ou ses contacts.
+const VERITES = [
+  "Ton plat ivoirien préféré, et pourquoi ?", "La honte la plus drôle que tu as eue à l'école ?", "Quel mot de nouchi tu utilises trop ?",
+  "Ton dernier gros fou rire, c'était pour quoi ?", "Tu as déjà fait semblant de dormir pour ne pas faire une commission ?",
+  "Quelle chanson tu chantes mal mais avec confiance ?", "Si tu gagnais 10 millions, tu achètes quoi en premier ?",
+  "Ton plus gros mensonge quand tu étais petit ?", "Quel talent bizarre tu as ?", "Qu'est-ce qui t'énerve dans le gbaka ?",
+  "Tu as déjà envoyé un message à la mauvaise personne ? Raconte sans citer de nom.", "Quel métier tu voulais faire étant enfant ?",
+];
+const ACTIONS = [
+  "Écris une déclaration d'amour à un plat d'alloco.", "Raconte ta journée en utilisant seulement des emojis.",
+  "Invente un slogan pour vendre du garba.", "Écris une phrase avec au moins 3 mots de nouchi.",
+  "Fais un petit zouglou de 2 lignes sur ton adversaire (gentil !).", "Commente comme un match de foot : quelqu'un qui cherche la monnaie dans le wôrô-wôrô.",
+  "Écris ta prochaine phrase à l'envers.", "Fais 3 compliments à ton adversaire sur sa façon d'écrire.",
+  "Invente un proverbe et explique-le comme un vieux sage.", "Vends un parapluie cassé à ton adversaire.",
+  "Donne un titre de film à ta semaine.", "Imite par écrit une tantie qui marchande au marché.",
+];
+function verite(s, p, m) {
+  if (s.turn !== p) return false;
+  if (s.prompt === null) {
+    if (m !== 'v' && m !== 'a') return false;
+    const list = m === 'v' ? VERITES : ACTIONS;
+    let left = list.filter(x => !s.used.includes(x));
+    if (!left.length) left = list;
+    s.kind = m; s.prompt = left[Math.floor(Math.random() * left.length)]; s.used.push(s.prompt);
+    return true;
+  }
+  if (m !== 'ok' && m !== 'skip') return false;
+  s.prompt = null; s.turn = 1 - p;
+  return true;
+}
+
+// 8 américain : cartes de 0 à 51 ; couleur = c / 13, valeur = c % 13 (0 = As, 1 = 2, 7 = 8, 10 = Valet).
+const suit = c => Math.floor(c / 13), rank = c => c % 13;
+const cardOk = (s, c) => rank(c) === 7 || suit(c) === s.suit || rank(c) === rank(s.top);
+function huit(first) {
+  const deck = shuffle([...Array(52).keys()]);
+  const hands = [deck.splice(0, 7), deck.splice(0, 7)];
+  const top = deck.splice(deck.findIndex(c => ![1, 7, 10].includes(rank(c))), 1)[0];
+  return { type: 'huit', deck, pile: [], hands, top, suit: suit(top), turn: first, drawn: false, info: '', over: false, winner: null };
+}
+function draw(s, p, n) {
+  for (let i = 0; i < n; i++) {
+    if (!s.deck.length) { s.deck = shuffle(s.pile); s.pile = []; }
+    if (s.deck.length) s.hands[p].push(s.deck.pop());
+  }
+}
+function playHuit(s, p, m) {
+  if (s.turn !== p) return false;
+  const next = () => { s.turn = 1 - p; s.drawn = false; };
+  if (m === 'draw') {
+    if (s.drawn) return false;
+    draw(s, p, 1); s.drawn = true; s.info = 'Une carte piochée.';
+    if (!s.hands[p].some(c => cardOk(s, c))) next();
+    return true;
+  }
+  if (m === 'pass') { if (!s.drawn) return false; next(); return true; }
+  const c = m?.c;
+  if (!s.hands[p].includes(c) || !cardOk(s, c) || (rank(c) === 7 && ![0, 1, 2, 3].includes(m.s))) return false;
+  s.hands[p] = s.hands[p].filter(x => x !== c);
+  s.pile.push(s.top); s.top = c; s.suit = rank(c) === 7 ? m.s : suit(c); s.info = '';
+  if (!s.hands[p].length) { s.over = true; s.winner = p; }
+  else if (rank(c) === 1) { draw(s, 1 - p, 2); s.drawn = false; s.info = '+2 ! La main reste à celui qui a posé le 2.'; }
+  else if (rank(c) === 10) { s.drawn = false; s.info = 'Valet : un tour sauté.'; }
+  else next();
+  return true;
+}
+
+// Les Mots du Maquis : jeu de lettres à nous (plateau 11 x 11, nos propres cases bonus et valeurs).
+let dico;
+const words = () => dico ||= new Set(require('an-array-of-french-words').map(w => w.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase()));
+const N = 11, CENTER = 60;
+const VALUES = { E:1, A:1, I:1, N:1, O:1, R:1, S:1, T:1, U:1, L:1, D:2, M:2, G:3, B:3, C:3, P:3, F:4, H:4, V:4, J:6, Q:6, K:8, W:8, X:8, Y:8, Z:8 };
+const COUNTS = { E:13, A:9, I:8, N:6, O:6, R:6, S:6, T:6, U:6, L:5, D:3, M:3, G:2, B:2, C:2, P:2, F:2, H:2, V:2, J:1, Q:1, K:1, W:1, X:1, Y:1, Z:1 };
+const bonusList = (cells, b) => cells.map(([r, c]) => [r * N + c, b]);
+const BONUS = Object.fromEntries([
+  ...bonusList([[0,2],[0,8],[2,0],[8,0],[2,10],[8,10],[10,2],[10,8]], 'M3'),
+  ...bonusList([[2,2],[2,8],[8,2],[8,8],[0,5],[10,5],[5,0],[5,10]], 'M2'),
+  ...bonusList([[1,4],[1,6],[9,4],[9,6],[4,1],[6,1],[4,9],[6,9]], 'L3'),
+  ...bonusList([[3,5],[7,5],[5,3],[5,7],[4,4],[4,6],[6,4],[6,6]], 'L2'),
+]);
+function mots(first) {
+  words();
+  const bag = shuffle(Object.entries(COUNTS).flatMap(([l, n]) => Array(n).fill(l)));
+  return { type: 'mots', board: Array(N * N).fill(null), racks: [bag.splice(0, 7), bag.splice(0, 7)], bag, score: [0, 0], turn: first, empty: 0, info: '', over: false, winner: null };
+}
+function playMots(s, p, m) {
+  if (s.turn !== p) return false;
+  if (m === 'pass' || m === 'swap') {
+    if (m === 'swap') {
+      if (s.bag.length < 7) return 'Plus assez de lettres pour échanger.';
+      const old = s.racks[p];
+      s.racks[p] = s.bag.splice(0, 7);
+      s.bag = shuffle([...s.bag, ...old]);
+    }
+    s.info = m === 'swap' ? 'Lettres échangées.' : 'Tour passé.';
+    s.turn = 1 - p;
+    if (++s.empty >= 6) finish(s);
+    return true;
+  }
+  const t = m?.tiles, rack = s.racks[p];
+  if (!Array.isArray(t) || !t.length || t.length > rack.length) return false;
+  if (!t.every(x => Number.isInteger(x?.r) && x.r >= 0 && x.r < rack.length && Number.isInteger(x.at) && x.at >= 0 && x.at < N * N && s.board[x.at] === null)) return false;
+  if (new Set(t.map(x => x.r)).size !== t.length || new Set(t.map(x => x.at)).size !== t.length) return false;
+  const b = [...s.board], fresh = new Set(t.map(x => x.at));
+  t.forEach(x => b[x.at] = rack[x.r]);
+  const row = i => Math.floor(i / N), col = i => i % N;
+  const sameRow = t.every(x => row(x.at) === row(t[0].at)), sameCol = t.every(x => col(x.at) === col(t[0].at));
+  if (!sameRow && !sameCol) return 'Pose tes lettres sur une seule ligne ou colonne.';
+  const ats = t.map(x => x.at).sort((a, c) => a - c);
+  for (let i = ats[0]; i <= ats.at(-1); i += sameRow ? 1 : N) if (!b[i]) return 'Il y a un trou dans ton mot.';
+  const opening = s.board.every(x => x === null);
+  if (opening && !fresh.has(CENTER)) return 'Le premier mot doit passer par la case du milieu ★.';
+  const near = i => [i - N, i + N, col(i) ? i - 1 : -1, col(i) < N - 1 ? i + 1 : -1].filter(j => j >= 0 && j < N * N);
+  if (!opening && !ats.some(i => near(i).some(j => s.board[j]))) return 'Ton mot doit toucher une lettre déjà posée.';
+  const found = new Map();
+  for (const at of ats) for (const step of [1, N]) {
+    const ok = i => i >= 0 && i < N * N && b[i] && (step === N || row(i) === row(at));
+    let i = at; while (ok(i - step)) i -= step;
+    const cells = []; for (; ok(i); i += step) cells.push(i);
+    if (cells.length > 1) found.set(step + ':' + cells[0], cells);
+  }
+  if (!found.size) return 'Il faut un mot d\'au moins 2 lettres.';
+  let total = 0; const names = [];
+  for (const cells of found.values()) {
+    const w = cells.map(i => b[i]).join('');
+    if (!words().has(w)) return `Mot inconnu : ${w}`;
+    let sum = 0, mult = 1;
+    for (const i of cells) {
+      const bonus = fresh.has(i) ? BONUS[i] : null;
+      sum += VALUES[b[i]] * (bonus === 'L2' ? 2 : bonus === 'L3' ? 3 : 1);
+      if (bonus === 'M2') mult *= 2; if (bonus === 'M3') mult *= 3;
+    }
+    total += sum * mult; names.push(w);
+  }
+  if (t.length === 7) total += 20;
+  s.board = b; s.score[p] += total; s.empty = 0; s.info = `${names.join(', ')} : +${total}`;
+  const used = new Set(t.map(x => x.r));
+  s.racks[p] = rack.filter((_, i) => !used.has(i));
+  s.racks[p].push(...s.bag.splice(0, 7 - s.racks[p].length));
+  s.turn = 1 - p;
+  if (!s.racks[p].length) finish(s);
+  return true;
+}
+
 function create(type, first) {
+  if (type === 'verite') return { type, turn: first, kind: null, prompt: null, used: [], over: false, winner: null };
+  if (type === 'huit') return huit(first);
+  if (type === 'mots') return mots(first);
   if (type === 'ludo') return { type, tokens: [[-1,-1,-1,-1], [-1,-1,-1,-1]], turn: first, die: null, moves: [], rolled: null, over: false, winner: null };
   if (type === 'morpion') return { type, board: Array(9).fill(null), turn: first, over: false, winner: null };
   if (type === 'pfc') return { type, picks: [null, null], last: null, score: [0, 0], over: false, winner: null };
@@ -89,6 +236,9 @@ function create(type, first) {
 function play(s, p, m, roll = dice) {
   if (s.over) return false;
   if (s.type === 'ludo') return ludo(s, p, m, roll);
+  if (s.type === 'verite') return verite(s, p, m);
+  if (s.type === 'huit') return playHuit(s, p, m);
+  if (s.type === 'mots') return playMots(s, p, m);
   if (s.type === 'morpion') {
     if (s.turn !== p || !Number.isInteger(m) || m < 0 || m > 8 || s.board[m] !== null) return false;
     s.board[m] = p;
@@ -142,6 +292,10 @@ function view(s, p) {
   const v = { ...s, you: p };
   if (s.picks) { v.picked = s.picks[p]; delete v.picks; }
   if (s.type === 'quiz') { delete v.qs; v.total = s.qs.length; if (!s.over) v.question = { text: s.qs[s.i][0], choices: s.qs[s.i][1] }; }
+  if (s.type === 'verite') delete v.used;
+  if (s.type === 'huit') { v.hand = s.hands[p]; v.others = s.hands[1 - p].length; delete v.hands; delete v.deck; delete v.pile; }
+  if (s.type === 'mots') { v.rack = s.racks[p]; v.left = s.bag.length; v.bonus = BONUS; v.values = VALUES; delete v.racks; delete v.bag; }
   return v;
 }
-module.exports = { create, play, view };
+const TYPES = ['ludo', 'morpion', 'pfc', 'awale', 'quiz', 'verite', 'huit', 'mots'];
+module.exports = { create, play, view, words, TYPES };
